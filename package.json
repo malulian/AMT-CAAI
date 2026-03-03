@@ -1,0 +1,17 @@
+{
+  "name": "technician-logbook",
+  "version": "1.0.0",
+  "description": "Technician Logbook - לוגבוק טכנאים",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "cd server && node src/index.js",
+    "client": "cd client && npx vite --host 0.0.0.0",
+    "build": "cd client && npx vite build",
+    "start": "cd server && NODE_ENV=production node src/index.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
