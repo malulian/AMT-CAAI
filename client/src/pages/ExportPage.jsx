@@ -86,22 +86,37 @@ export default function ExportPage() {
 
     setExporting(true)
     try {
-      const endpoint = format === 'pdf' ? '/export/pdf' : '/export/word'
-      const res = await api.post(endpoint, {
-        record_ids: [...selectedIds],
-        orientation,
-        page_size: pageSize
-      })
-
-      const blob = res.data
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `logbook.${format === 'pdf' ? 'pdf' : 'docx'}`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      window.URL.revokeObjectURL(url)
+      if (format === 'csv') {
+        // CSV export - client side
+        const selectedRecords = records.filter(r => selectedIds.has(r.id))
+        const headers = ['#', 'תאריך', 'לקוח', 'טלפון', 'כתובת', 'עיר', 'אתר', 'סוג עבודה', 'ציוד', 'יצרן', 'דגם', 'תיאור', 'ממצאים', 'המלצות', 'סטטוס']
+        const csvRows = [
+          headers.join(','),
+          ...selectedRecords.map(r => [
+            r.id, r.record_date, r.client_name, r.client_phone, r.client_address, r.client_city,
+            r.site_name, WORK_TYPES[r.work_type] || r.work_type, r.equipment_type,
+            r.equipment_manufacturer, r.equipment_model, r.work_description,
+            r.findings, r.recommendations, r.status
+          ].map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(','))
+        ]
+        const bom = '\uFEFF'
+        const blob = new Blob([bom + csvRows.join('\n')], { type: 'text/csv;charset=utf-8' })
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = 'logbook.csv'
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        window.URL.revokeObjectURL(url)
+      } else {
+        // Print export (PDF) - opens print dialog
+        await api.post('/export/pdf', {
+          record_ids: [...selectedIds],
+          orientation,
+          page_size: pageSize
+        })
+      }
     } catch (err) {
       alert(err.message || 'שגיאה בייצוא')
     } finally {
@@ -127,8 +142,8 @@ export default function ExportPage() {
           <div className="form-group">
             <label>פורמט</label>
             <select value={format} onChange={e => setFormat(e.target.value)}>
-              <option value="pdf">PDF</option>
-              <option value="word">Word (DOCX)</option>
+              <option value="pdf">PDF (הדפסה)</option>
+              <option value="csv">CSV (אקסל)</option>
             </select>
           </div>
           <div className="form-group">
@@ -156,7 +171,7 @@ export default function ExportPage() {
           {exporting ? (
             <><span className="spinner"></span> מייצא...</>
           ) : (
-            `ייצא ${selectedIds.size} רשומות (${format.toUpperCase()})`
+            `ייצא ${selectedIds.size} רשומות (${format === 'pdf' ? 'PDF' : 'CSV'})`
           )}
         </button>
       </div>
