@@ -5,4 +5,5 @@ server/data/
 *.db-journal
 *.db-wal
 .env
+.env.local
 .DS_Store

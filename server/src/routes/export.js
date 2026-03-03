@@ -3,7 +3,7 @@ const PDFDocument = require('pdfkit');
 const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ImageRun, PageOrientation } = require('docx');
 const path = require('path');
 const fs = require('fs');
-const db = require('../database');
+const supabase = require('../supabase');
 const { authenticateApiKey } = require('../middleware/auth');
 
 const router = express.Router();
@@ -41,22 +41,29 @@ function getWorkTypeLabel(type) {
 }
 
 // Export records as PDF
-router.post('/pdf', authenticateApiKey, (req, res) => {
+router.post('/pdf', authenticateApiKey, async (req, res) => {
   const { record_ids, orientation = 'portrait', page_size = 'A4' } = req.body;
 
   if (!record_ids || !Array.isArray(record_ids) || record_ids.length === 0) {
     return res.status(400).json({ error: 'נדרשת רשימת מזהי רשומות' });
   }
 
-  const placeholders = record_ids.map(() => '?').join(',');
-  const records = db.prepare(`SELECT * FROM records WHERE id IN (${placeholders}) AND user_id = ? ORDER BY record_date DESC`)
-    .all(...record_ids, req.user.id);
+  const { data: records, error: recordsError } = await supabase
+    .from('records')
+    .select('*')
+    .in('id', record_ids)
+    .eq('user_id', req.user.id)
+    .order('record_date', { ascending: false });
 
-  if (records.length === 0) {
+  if (recordsError || !records || records.length === 0) {
     return res.status(404).json({ error: 'לא נמצאו רשומות' });
   }
 
-  const profile = db.prepare('SELECT * FROM profiles WHERE user_id = ?').get(req.user.id);
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .single();
 
   const pageSizes = {
     'A4': [595.28, 841.89],
@@ -274,15 +281,22 @@ router.post('/word', authenticateApiKey, async (req, res) => {
     return res.status(400).json({ error: 'נדרשת רשימת מזהי רשומות' });
   }
 
-  const placeholders = record_ids.map(() => '?').join(',');
-  const records = db.prepare(`SELECT * FROM records WHERE id IN (${placeholders}) AND user_id = ? ORDER BY record_date DESC`)
-    .all(...record_ids, req.user.id);
+  const { data: records, error: recordsError } = await supabase
+    .from('records')
+    .select('*')
+    .in('id', record_ids)
+    .eq('user_id', req.user.id)
+    .order('record_date', { ascending: false });
 
-  if (records.length === 0) {
+  if (recordsError || !records || records.length === 0) {
     return res.status(404).json({ error: 'לא נמצאו רשומות' });
   }
 
-  const profile = db.prepare('SELECT * FROM profiles WHERE user_id = ?').get(req.user.id);
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .single();
 
   const pageWidth = page_size === 'A3' ? 16838 : 11906;
   const pageHeight = page_size === 'A3' ? 23811 : 16838;

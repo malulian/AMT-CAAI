@@ -1,9 +1,6 @@
-const jwt = require('jsonwebtoken');
-const db = require('../database');
+const supabase = require('../supabase');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'technician-logbook-secret-key-change-in-production';
-
-function authenticateToken(req, res, next) {
+async function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
@@ -12,23 +9,32 @@ function authenticateToken(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) {
+      return res.status(403).json({ error: 'טוקן לא תקין' });
+    }
+    req.user = { id: user.id, email: user.email, username: user.user_metadata?.username || user.email };
     next();
   } catch (err) {
     return res.status(403).json({ error: 'טוקן לא תקין' });
   }
 }
 
-function authenticateApiKey(req, res, next) {
+async function authenticateApiKey(req, res, next) {
   const apiKey = req.headers['x-api-key'];
 
   if (!apiKey) {
     return authenticateToken(req, res, next);
   }
 
-  const keyRecord = db.prepare('SELECT * FROM api_keys WHERE key = ? AND active = 1').get(apiKey);
-  if (!keyRecord) {
+  const { data: keyRecord, error } = await supabase
+    .from('api_keys')
+    .select('*')
+    .eq('key', apiKey)
+    .eq('active', true)
+    .single();
+
+  if (error || !keyRecord) {
     return res.status(403).json({ error: 'מפתח API לא תקין' });
   }
 
@@ -36,4 +42,4 @@ function authenticateApiKey(req, res, next) {
   next();
 }
 
-module.exports = { authenticateToken, authenticateApiKey, JWT_SECRET };
+module.exports = { authenticateToken, authenticateApiKey };

@@ -1,3 +1,5 @@
+import { supabase } from './supabase'
+
 const API_BASE = '/api'
 
 class ApiClient {
@@ -5,11 +7,11 @@ class ApiClient {
     this.baseURL = API_BASE
   }
 
-  getHeaders() {
+  async getHeaders() {
     const headers = { 'Content-Type': 'application/json' }
-    const token = localStorage.getItem('token')
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`
     }
     return headers
   }
@@ -17,7 +19,7 @@ class ApiClient {
   async request(method, path, body = null) {
     const options = {
       method,
-      headers: this.getHeaders()
+      headers: await this.getHeaders()
     }
 
     if (body && method !== 'GET') {
@@ -29,7 +31,7 @@ class ApiClient {
     if (response.status === 401 || response.status === 403) {
       const currentPath = window.location.pathname
       if (currentPath !== '/login' && currentPath !== '/register') {
-        localStorage.removeItem('token')
+        await supabase.auth.signOut()
         window.location.href = '/login'
       }
     }
@@ -76,9 +78,9 @@ class ApiClient {
     formData.append(fieldName, file)
 
     const headers = {}
-    const token = localStorage.getItem('token')
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`
     }
 
     const response = await fetch(`${this.baseURL}${path}`, {
