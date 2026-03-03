@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 
 export default function LoginPage() {
   const { user, login } = useAuth()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -17,7 +17,7 @@ export default function LoginPage() {
     setLoading(true)
 
     try {
-      await login(username, password)
+      await login(email, password)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -37,12 +37,12 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>שם משתמש</label>
+            <label>דוא"ל</label>
             <input
-              type="text"
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              placeholder="הכנס שם משתמש"
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="הכנס דוא״ל"
               required
               autoFocus
             />

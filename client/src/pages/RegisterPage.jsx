@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 
 export default function RegisterPage() {
   const { user, register } = useAuth()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [error, setError] = useState('')
@@ -18,7 +18,7 @@ export default function RegisterPage() {
     setLoading(true)
 
     try {
-      await register(username, password, fullName)
+      await register(email, password, fullName)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -47,12 +47,12 @@ export default function RegisterPage() {
             />
           </div>
           <div className="form-group">
-            <label>שם משתמש</label>
+            <label>דוא"ל</label>
             <input
-              type="text"
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              placeholder="הכנס שם משתמש"
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="הכנס דוא״ל"
               required
             />
           </div>

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import api from '../utils/api'
+import { supabase } from '../utils/supabase'
 
 const AuthContext = createContext(null)
 
@@ -8,37 +8,34 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (token) {
-      api.get('/auth/verify')
-        .then(res => {
-          setUser(res.data.user)
-        })
-        .catch(() => {
-          localStorage.removeItem('token')
-        })
-        .finally(() => setLoading(false))
-    } else {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null)
       setLoading(false)
-    }
+    })
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+
+    return () => subscription.unsubscribe()
   }, [])
 
-  const login = async (username, password) => {
-    const res = await api.post('/auth/login', { username, password })
-    localStorage.setItem('token', res.data.token)
-    setUser(res.data.user)
-    return res.data
+  const login = async (email, password) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw error
   }
 
-  const register = async (username, password, fullName) => {
-    const res = await api.post('/auth/register', { username, password, fullName })
-    localStorage.setItem('token', res.data.token)
-    setUser(res.data.user)
-    return res.data
+  const register = async (email, password, fullName) => {
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } }
+    })
+    if (error) throw error
   }
 
-  const logout = () => {
-    localStorage.removeItem('token')
+  const logout = async () => {
+    await supabase.auth.signOut()
     setUser(null)
   }
 
