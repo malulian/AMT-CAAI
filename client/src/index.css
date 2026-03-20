@@ -200,6 +200,28 @@ tr:hover {
   background: #f8fafc;
 }
 
+/* Sortable columns */
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+}
+
+.sortable-th:hover {
+  background: #e2e8f0;
+}
+
+.sort-icon {
+  font-size: 11px;
+  margin-right: 2px;
+}
+
+.sort-icon-inactive {
+  font-size: 11px;
+  margin-right: 2px;
+  opacity: 0.3;
+}
+
 /* Navigation */
 .navbar {
   background: var(--surface);

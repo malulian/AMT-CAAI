@@ -15,6 +15,21 @@ const WORK_TYPES = {
 
 const PAGE_SIZE = 50
 
+const SORTABLE_COLUMNS = [
+  { key: 'id', label: '#' },
+  { key: 'record_date', label: 'תאריך' },
+  { key: 'client_name', label: 'לקוח' },
+  { key: 'site_name', label: 'אתר' },
+  { key: 'work_type', label: 'סוג עבודה' },
+  { key: 'equipment_type', label: 'ציוד' },
+  { key: 'status', label: 'סטטוס' },
+]
+
+function SortIcon({ column, sortBy, sortDir }) {
+  if (sortBy !== column) return <span className="sort-icon sort-icon-inactive">⇅</span>
+  return <span className="sort-icon">{sortDir === 'asc' ? '▲' : '▼'}</span>
+}
+
 export default function RecordsPage() {
   const navigate = useNavigate()
   const [records, setRecords] = useState([])
@@ -26,10 +41,12 @@ export default function RecordsPage() {
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
+  const [sortBy, setSortBy] = useState('record_date')
+  const [sortDir, setSortDir] = useState('desc')
 
   const pages = Math.ceil(total / PAGE_SIZE)
 
-  const fetchRecords = async (p = 1) => {
+  const fetchRecords = async (p = 1, col = sortBy, dir = sortDir) => {
     setLoading(true)
     const from = (p - 1) * PAGE_SIZE
     const to = from + PAGE_SIZE - 1
@@ -37,7 +54,7 @@ export default function RecordsPage() {
     let query = supabase
       .from('records')
       .select('*', { count: 'exact' })
-      .order('record_date', { ascending: false })
+      .order(col, { ascending: dir === 'asc' })
       .range(from, to)
 
     if (workType) query = query.eq('work_type', workType)
@@ -59,6 +76,14 @@ export default function RecordsPage() {
   }
 
   useEffect(() => { fetchRecords() }, [])
+
+  const handleSort = (column) => {
+    let newDir = 'asc'
+    if (sortBy === column && sortDir === 'asc') newDir = 'desc'
+    setSortBy(column)
+    setSortDir(newDir)
+    fetchRecords(1, column, newDir)
+  }
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -148,13 +173,11 @@ export default function RecordsPage() {
                 <thead>
                   <tr>
                     <th className="checkbox-cell"><input type="checkbox" checked={selectedIds.size === records.length && records.length > 0} onChange={toggleSelectAll} /></th>
-                    <th>#</th>
-                    <th>תאריך</th>
-                    <th>לקוח</th>
-                    <th>אתר</th>
-                    <th>סוג עבודה</th>
-                    <th>ציוד</th>
-                    <th>סטטוס</th>
+                    {SORTABLE_COLUMNS.map(col => (
+                      <th key={col.key} className="sortable-th" onClick={() => handleSort(col.key)}>
+                        {col.label} <SortIcon column={col.key} sortBy={sortBy} sortDir={sortDir} />
+                      </th>
+                    ))}
                     <th>חתימה</th>
                     <th>פעולות</th>
                   </tr>

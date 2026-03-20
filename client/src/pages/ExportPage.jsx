@@ -18,6 +18,27 @@ const workTypeLabels = {
   inspection: 'בדיקה', consultation: 'ייעוץ', emergency: 'חירום', other: 'אחר',
 }
 
+const SORT_OPTIONS = [
+  { value: 'record_date-desc', label: 'תאריך (חדש לישן)' },
+  { value: 'record_date-asc', label: 'תאריך (ישן לחדש)' },
+  { value: 'client_name-asc', label: 'שם לקוח (א-ת)' },
+  { value: 'client_name-desc', label: 'שם לקוח (ת-א)' },
+  { value: 'equipment_type-asc', label: 'סוג ציוד (א-ת)' },
+  { value: 'work_type-asc', label: 'סוג עבודה (א-ת)' },
+  { value: 'site_name-asc', label: 'אתר (א-ת)' },
+  { value: 'id-asc', label: 'מספר רשומה (עולה)' },
+  { value: 'id-desc', label: 'מספר רשומה (יורד)' },
+]
+
+const GROUP_OPTIONS = [
+  { value: 'none', label: 'ללא קיבוץ — רשומה לכל דף' },
+  { value: 'equipment_type', label: 'לפי סוג ציוד — כל סוג בדף נפרד' },
+  { value: 'work_type', label: 'לפי סוג עבודה — כל סוג בדף נפרד' },
+  { value: 'client_name', label: 'לפי לקוח — כל לקוח בדף נפרד' },
+  { value: 'site_name', label: 'לפי אתר — כל אתר בדף נפרד' },
+  { value: 'record_date', label: 'לפי תאריך — כל תאריך בדף נפרד' },
+]
+
 export default function ExportPage() {
   const [searchParams] = useSearchParams()
   const [records, setRecords] = useState([])
@@ -27,10 +48,16 @@ export default function ExportPage() {
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [orientation, setOrientation] = useState('portrait')
   const [pageSize, setPageSize] = useState('A4')
+  const [exportSort, setExportSort] = useState('record_date-desc')
+  const [groupBy, setGroupBy] = useState('none')
   const [search, setSearch] = useState('')
   const [workType, setWorkType] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+
+  // Table sort state
+  const [tableSortBy, setTableSortBy] = useState('record_date')
+  const [tableSortDir, setTableSortDir] = useState('desc')
 
   useEffect(() => {
     fetchRecords()
@@ -61,8 +88,9 @@ export default function ExportPage() {
     setSelectedIds(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   }
   const toggleSelectAll = () => {
-    if (selectedIds.size === records.length) setSelectedIds(new Set())
-    else setSelectedIds(new Set(records.map(r => r.id)))
+    const visible = getSortedRecords()
+    if (selectedIds.size === visible.length) setSelectedIds(new Set())
+    else setSelectedIds(new Set(visible.map(r => r.id)))
   }
 
   const formatDate = (d) => {
@@ -70,13 +98,135 @@ export default function ExportPage() {
     return new Date(d).toLocaleDateString('he-IL')
   }
 
-  // Generate print-ready HTML locally and trigger print
+  // Client-side sort for the table view
+  const getSortedRecords = () => {
+    const sorted = [...records]
+    sorted.sort((a, b) => {
+      let va = a[tableSortBy] || ''
+      let vb = b[tableSortBy] || ''
+      if (tableSortBy === 'id' || tableSortBy === 'refrigerant_amount') {
+        va = Number(va) || 0; vb = Number(vb) || 0
+      } else {
+        va = String(va).toLowerCase(); vb = String(vb).toLowerCase()
+      }
+      if (va < vb) return tableSortDir === 'asc' ? -1 : 1
+      if (va > vb) return tableSortDir === 'asc' ? 1 : -1
+      return 0
+    })
+    return sorted
+  }
+
+  const handleTableSort = (col) => {
+    if (tableSortBy === col) {
+      setTableSortDir(d => d === 'asc' ? 'desc' : 'asc')
+    } else {
+      setTableSortBy(col)
+      setTableSortDir('asc')
+    }
+  }
+
+  // Sort selected records for export
+  const sortRecords = (recs) => {
+    const [col, dir] = exportSort.split('-')
+    const sorted = [...recs]
+    sorted.sort((a, b) => {
+      let va = a[col] || ''
+      let vb = b[col] || ''
+      if (col === 'id') { va = Number(va); vb = Number(vb) }
+      else { va = String(va).toLowerCase(); vb = String(vb).toLowerCase() }
+      if (va < vb) return dir === 'asc' ? -1 : 1
+      if (va > vb) return dir === 'asc' ? 1 : -1
+      return 0
+    })
+    return sorted
+  }
+
+  // Group records into sections
+  const groupRecords = (recs) => {
+    if (groupBy === 'none') return [{ title: null, records: recs }]
+
+    const groups = new Map()
+    for (const rec of recs) {
+      let key = rec[groupBy] || 'לא מוגדר'
+      if (groupBy === 'work_type') key = workTypeLabels[key] || key
+      if (groupBy === 'record_date') key = formatDate(key)
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(rec)
+    }
+
+    return Array.from(groups.entries()).map(([title, records]) => ({ title, records }))
+  }
+
+  const renderRecordHtml = (rec, pageNum) => {
+    return `
+<div class="record-header">
+  <div class="id">רשומה #${rec.id} — ${formatDate(rec.record_date)}</div>
+  <div class="type">${workTypeLabels[rec.work_type] || rec.work_type || ''}</div>
+</div>
+<div class="section"><h3>פרטי לקוח</h3><div class="grid">
+  <div class="field"><span class="field-label">שם: </span>${rec.client_name || '-'}</div>
+  <div class="field"><span class="field-label">טלפון: </span>${rec.client_phone || '-'}</div>
+  <div class="field"><span class="field-label">כתובת: </span>${rec.client_address || '-'} ${rec.client_city || ''}</div>
+  <div class="field"><span class="field-label">אתר: </span>${rec.site_name || '-'}</div>
+</div></div>
+<div class="section"><h3>פרטי ציוד</h3><div class="grid">
+  <div class="field"><span class="field-label">סוג: </span>${rec.equipment_type || '-'}</div>
+  <div class="field"><span class="field-label">יצרן: </span>${rec.equipment_manufacturer || '-'}</div>
+  <div class="field"><span class="field-label">דגם: </span>${rec.equipment_model || '-'}</div>
+  <div class="field"><span class="field-label">מספר סידורי: </span>${rec.equipment_serial || '-'}</div>
+</div></div>
+<div class="section"><h3>פרטי עבודה</h3><div class="grid">
+  <div class="field"><span class="field-label">שעות: </span>${rec.start_time || '-'} — ${rec.end_time || '-'}</div>
+  <div class="field"><span class="field-label">סטטוס: </span>${rec.status === 'completed' ? 'הושלם' : rec.status === 'pending' ? 'ממתין' : rec.status || '-'}</div>
+  <div class="field full-width"><span class="field-label">תיאור: </span>${rec.work_description || '-'}</div>
+  <div class="field full-width"><span class="field-label">חלקים: </span>${rec.parts_used || '-'}</div>
+</div></div>
+${rec.refrigerant_type || rec.refrigerant_amount ? `<div class="section"><h3>גז קירור</h3><div class="grid">
+  <div class="field"><span class="field-label">סוג: </span>${rec.refrigerant_type || '-'}</div>
+  <div class="field"><span class="field-label">כמות: </span>${rec.refrigerant_amount || 0} ק"ג</div>
+  <div class="field"><span class="field-label">פעולה: </span>${rec.refrigerant_action || '-'}</div>
+</div></div>` : ''}
+${rec.findings ? `<div class="section"><h3>ממצאים</h3><p>${rec.findings}</p></div>` : ''}
+${rec.recommendations ? `<div class="section"><h3>המלצות</h3><p>${rec.recommendations}</p></div>` : ''}
+${rec.next_service_date ? `<p><span class="field-label">טיפול הבא: </span>${formatDate(rec.next_service_date)}</p>` : ''}
+<div class="signatures">
+  <div class="sig-block"><div class="sig-label">חתימת טכנאי</div>${rec.signature_image ? `<img src="${rec.signature_image}" class="sig-img" />` : '<div class="sig-line"></div>'}</div>
+  <div class="sig-block"><div class="sig-label">חתימת לקוח</div>${rec.client_signature ? `<img src="${rec.client_signature}" class="sig-img" />` : '<div class="sig-line"></div>'}</div>
+</div>
+<div class="footer">עמוד ${pageNum} | הופק: ${new Date().toLocaleDateString('he-IL')}</div>`
+  }
+
   const handleExport = () => {
     if (selectedIds.size === 0) { alert('בחר לפחות רשומה אחת'); return }
     setExporting(true)
 
-    const selected = records.filter(r => selectedIds.has(r.id))
-    const isLandscape = orientation === 'landscape'
+    const selected = sortRecords(records.filter(r => selectedIds.has(r.id)))
+    const groups = groupRecords(selected)
+
+    let pagesHtml = ''
+    let pageNum = 2
+
+    if (groupBy === 'none') {
+      // One record per page
+      for (const rec of selected) {
+        pagesHtml += `<div class="page">${renderRecordHtml(rec, pageNum++)}</div>\n`
+      }
+    } else {
+      // Grouped: each group gets a separator page, then records in that group
+      for (const group of groups) {
+        // Group separator page
+        pagesHtml += `<div class="page">
+  <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:50vh;">
+    <h2 style="color:#2563eb;font-size:20pt;margin-bottom:8px;">${group.title}</h2>
+    <p style="color:#475569;font-size:12pt;">${group.records.length} רשומות</p>
+  </div>
+</div>\n`
+        pageNum++
+        for (const rec of group.records) {
+          pagesHtml += `<div class="page">${renderRecordHtml(rec, pageNum++)}</div>\n`
+        }
+      }
+    }
 
     const html = `<!DOCTYPE html>
 <html dir="rtl" lang="he">
@@ -123,63 +273,26 @@ export default function ExportPage() {
       profile.signature_image ? `<div style="text-align:center;margin-top:20px;"><img src="${profile.signature_image}" class="sig-img" /></div>` : '',
     ].join('') : ''}
     <p class="footer" style="margin-top:30px;">הופק בתאריך: ${new Date().toLocaleDateString('he-IL')}</p>
+    ${groupBy !== 'none' ? `<p style="text-align:center;margin-top:12px;color:#475569;font-size:10pt;">מקובץ לפי: ${GROUP_OPTIONS.find(g => g.value === groupBy)?.label || groupBy}</p>` : ''}
   </div>
 </div>
-${selected.map((rec, i) => `
-<div class="page">
-  <div class="record-header">
-    <div class="id">רשומה #${rec.id} — ${formatDate(rec.record_date)}</div>
-    <div class="type">${workTypeLabels[rec.work_type] || rec.work_type || ''}</div>
-  </div>
-  <div class="section"><h3>פרטי לקוח</h3><div class="grid">
-    <div class="field"><span class="field-label">שם: </span>${rec.client_name || '-'}</div>
-    <div class="field"><span class="field-label">טלפון: </span>${rec.client_phone || '-'}</div>
-    <div class="field"><span class="field-label">כתובת: </span>${rec.client_address || '-'} ${rec.client_city || ''}</div>
-    <div class="field"><span class="field-label">אתר: </span>${rec.site_name || '-'}</div>
-  </div></div>
-  <div class="section"><h3>פרטי ציוד</h3><div class="grid">
-    <div class="field"><span class="field-label">סוג: </span>${rec.equipment_type || '-'}</div>
-    <div class="field"><span class="field-label">יצרן: </span>${rec.equipment_manufacturer || '-'}</div>
-    <div class="field"><span class="field-label">דגם: </span>${rec.equipment_model || '-'}</div>
-    <div class="field"><span class="field-label">מספר סידורי: </span>${rec.equipment_serial || '-'}</div>
-  </div></div>
-  <div class="section"><h3>פרטי עבודה</h3><div class="grid">
-    <div class="field"><span class="field-label">שעות: </span>${rec.start_time || '-'} — ${rec.end_time || '-'}</div>
-    <div class="field"><span class="field-label">סטטוס: </span>${rec.status === 'completed' ? 'הושלם' : rec.status === 'pending' ? 'ממתין' : rec.status || '-'}</div>
-    <div class="field full-width"><span class="field-label">תיאור: </span>${rec.work_description || '-'}</div>
-    <div class="field full-width"><span class="field-label">חלקים: </span>${rec.parts_used || '-'}</div>
-  </div></div>
-  ${rec.refrigerant_type || rec.refrigerant_amount ? `<div class="section"><h3>גז קירור</h3><div class="grid">
-    <div class="field"><span class="field-label">סוג: </span>${rec.refrigerant_type || '-'}</div>
-    <div class="field"><span class="field-label">כמות: </span>${rec.refrigerant_amount || 0} ק"ג</div>
-    <div class="field"><span class="field-label">פעולה: </span>${rec.refrigerant_action || '-'}</div>
-  </div></div>` : ''}
-  ${rec.findings ? `<div class="section"><h3>ממצאים</h3><p>${rec.findings}</p></div>` : ''}
-  ${rec.recommendations ? `<div class="section"><h3>המלצות</h3><p>${rec.recommendations}</p></div>` : ''}
-  ${rec.next_service_date ? `<p><span class="field-label">טיפול הבא: </span>${formatDate(rec.next_service_date)}</p>` : ''}
-  <div class="signatures">
-    <div class="sig-block"><div class="sig-label">חתימת טכנאי</div>${rec.signature_image ? `<img src="${rec.signature_image}" class="sig-img" />` : '<div class="sig-line"></div>'}</div>
-    <div class="sig-block"><div class="sig-label">חתימת לקוח</div>${rec.client_signature ? `<img src="${rec.client_signature}" class="sig-img" />` : '<div class="sig-line"></div>'}</div>
-  </div>
-  <div class="footer">עמוד ${i + 2} | הופק: ${new Date().toLocaleDateString('he-IL')}</div>
-</div>`).join('')}
+${pagesHtml}
 </body></html>`
 
     const printWindow = window.open('', '_blank')
     printWindow.document.write(html)
     printWindow.document.close()
-    printWindow.onload = () => {
-      printWindow.print()
-      setExporting(false)
-    }
-    // Fallback if onload doesn't fire
+    printWindow.onload = () => { printWindow.print(); setExporting(false) }
     setTimeout(() => setExporting(false), 3000)
   }
+
+  const sortedRecords = getSortedRecords()
 
   return (
     <div>
       <div className="page-header"><h1>ייצוא רשומות</h1></div>
 
+      {/* Export Settings */}
       <div className="card">
         <h3 style={{ marginBottom: 16 }}>הגדרות ייצוא</h3>
         <div className="form-row">
@@ -199,7 +312,28 @@ ${selected.map((rec, i) => `
               <option value="Legal">Legal</option>
             </select>
           </div>
+          <div className="form-group">
+            <label>מיון רשומות בייצוא</label>
+            <select value={exportSort} onChange={e => setExportSort(e.target.value)}>
+              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
         </div>
+        <div className="form-row">
+          <div className="form-group">
+            <label>קיבוץ בייצוא</label>
+            <select value={groupBy} onChange={e => setGroupBy(e.target.value)}>
+              {GROUP_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {groupBy !== 'none' && (
+          <div className="alert alert-info" style={{ marginBottom: 12 }}>
+            הרשומות יקובצו לפי <strong>{GROUP_OPTIONS.find(g => g.value === groupBy)?.label.split(' — ')[0]}</strong>. כל קבוצה תתחיל בדף מפריד ואחריו הרשומות שלה.
+          </div>
+        )}
+
         <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 12 }}>
           הייצוא יפתח חלון הדפסה — משם תוכל לשמור כ-PDF או להדפיס ישירות.
         </p>
@@ -208,6 +342,7 @@ ${selected.map((rec, i) => `
         </button>
       </div>
 
+      {/* Filter */}
       <div className="card">
         <form onSubmit={handleSearch} className="search-bar">
           <input type="text" placeholder="חיפוש..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -220,6 +355,7 @@ ${selected.map((rec, i) => `
         </form>
       </div>
 
+      {/* Records Selection */}
       {loading ? (
         <div className="loading-page"><div className="spinner"></div></div>
       ) : records.length === 0 ? (
@@ -228,18 +364,23 @@ ${selected.map((rec, i) => `
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>{selectedIds.size} מתוך {records.length} רשומות נבחרו</span>
-            <button className="btn btn-secondary btn-sm" onClick={toggleSelectAll}>{selectedIds.size === records.length ? 'בטל הכל' : 'בחר הכל'}</button>
+            <button className="btn btn-secondary btn-sm" onClick={toggleSelectAll}>{selectedIds.size === sortedRecords.length ? 'בטל הכל' : 'בחר הכל'}</button>
           </div>
           <div className="table-wrapper">
             <table>
               <thead>
                 <tr>
-                  <th className="checkbox-cell"><input type="checkbox" checked={selectedIds.size === records.length && records.length > 0} onChange={toggleSelectAll} /></th>
-                  <th>#</th><th>תאריך</th><th>לקוח</th><th>סוג עבודה</th><th>ציוד</th><th>חתימה</th>
+                  <th className="checkbox-cell"><input type="checkbox" checked={selectedIds.size === sortedRecords.length && sortedRecords.length > 0} onChange={toggleSelectAll} /></th>
+                  <th className="sortable-th" onClick={() => handleTableSort('id')}># {tableSortBy === 'id' ? (tableSortDir === 'asc' ? '▲' : '▼') : <span className="sort-icon-inactive">⇅</span>}</th>
+                  <th className="sortable-th" onClick={() => handleTableSort('record_date')}>תאריך {tableSortBy === 'record_date' ? (tableSortDir === 'asc' ? '▲' : '▼') : <span className="sort-icon-inactive">⇅</span>}</th>
+                  <th className="sortable-th" onClick={() => handleTableSort('client_name')}>לקוח {tableSortBy === 'client_name' ? (tableSortDir === 'asc' ? '▲' : '▼') : <span className="sort-icon-inactive">⇅</span>}</th>
+                  <th className="sortable-th" onClick={() => handleTableSort('work_type')}>סוג עבודה {tableSortBy === 'work_type' ? (tableSortDir === 'asc' ? '▲' : '▼') : <span className="sort-icon-inactive">⇅</span>}</th>
+                  <th className="sortable-th" onClick={() => handleTableSort('equipment_type')}>ציוד {tableSortBy === 'equipment_type' ? (tableSortDir === 'asc' ? '▲' : '▼') : <span className="sort-icon-inactive">⇅</span>}</th>
+                  <th>חתימה</th>
                 </tr>
               </thead>
               <tbody>
-                {records.map(r => (
+                {sortedRecords.map(r => (
                   <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => toggleSelect(r.id)}>
                     <td className="checkbox-cell" onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleSelect(r.id)} /></td>
                     <td>{r.id}</td>
