@@ -1,5 +1,7 @@
 import { Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
+import { useLang } from './context/LanguageContext'
+import { t } from './utils/t'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import RecordsPage from './pages/RecordsPage'
@@ -24,6 +26,7 @@ function ProtectedRoute({ children }) {
 
 function Navbar() {
   const { user, logout } = useAuth()
+  const { lang, toggleLang } = useLang()
   const navigate = useNavigate()
 
   if (!user) return null
@@ -36,14 +39,21 @@ function Navbar() {
   return (
     <nav className="navbar no-print">
       <div className="navbar-inner">
-        <div className="navbar-brand">לוגבוק טכנאים</div>
+        <div className="navbar-brand">{t('nav.brand', lang)}</div>
         <div className="navbar-links">
-          <NavLink to="/records">רשומות</NavLink>
-          <NavLink to="/records/new">רשומה חדשה</NavLink>
-          <NavLink to="/export">ייצוא</NavLink>
-          <NavLink to="/profile">אזור אישי</NavLink>
-          <NavLink to="/api-keys">API</NavLink>
-          <button onClick={handleLogout}>התנתק</button>
+          <NavLink to="/records">{t('nav.records', lang)}</NavLink>
+          <NavLink to="/records/new">{t('nav.newRecord', lang)}</NavLink>
+          <NavLink to="/export">{t('nav.export', lang)}</NavLink>
+          <NavLink to="/profile">{t('nav.profile', lang)}</NavLink>
+          <NavLink to="/api-keys">{t('nav.api', lang)}</NavLink>
+          <button
+            onClick={toggleLang}
+            className="btn btn-secondary btn-sm"
+            style={{ minWidth: 36, fontWeight: 700, fontSize: 14 }}
+          >
+            {lang === 'he' ? 'EN' : 'עב'}
+          </button>
+          <button onClick={handleLogout}>{t('nav.logout', lang)}</button>
         </div>
       </div>
     </nav>
