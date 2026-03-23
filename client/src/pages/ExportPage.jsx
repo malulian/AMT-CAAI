@@ -32,12 +32,33 @@ const SORT_OPTIONS = [
 
 const GROUP_OPTIONS = [
   { value: 'none', label: 'ללא קיבוץ — רשומה לכל דף' },
-  { value: 'equipment_type', label: 'לפי סוג ציוד — כל סוג בדף נפרד' },
+  { value: 'equipment_type_smart', label: 'לפי סוג מטוס (חכם) — דגמים קרובים יחד' },
+  { value: 'equipment_type', label: 'לפי סוג ציוד (מדויק) — כל דגם בדף נפרד' },
   { value: 'work_type', label: 'לפי סוג עבודה — כל סוג בדף נפרד' },
   { value: 'client_name', label: 'לפי לקוח — כל לקוח בדף נפרד' },
   { value: 'site_name', label: 'לפי אתר — כל אתר בדף נפרד' },
   { value: 'record_date', label: 'לפי תאריך — כל תאריך בדף נפרד' },
 ]
+
+/**
+ * Smart aircraft model grouping:
+ * Strips trailing variant suffixes to group related models together.
+ * e.g. "Airtractor 802A", "Airtractor 802B" → "Airtractor 802"
+ *       "Cessna 172SP" → "Cessna 172"
+ */
+function getSmartAircraftGroup(equipmentType) {
+  if (!equipmentType) return 'לא מוגדר'
+  // Remove trailing letter variants (e.g. "802A", "172SP", "737-800")
+  // Strategy: find the last word, strip trailing letters if it ends with digits+letters
+  const normalized = equipmentType.trim()
+  // Match: base model name, then optional trailing variant letters
+  // e.g. "Airtractor 802A" → "Airtractor 802"
+  // e.g. "Boeing 737-800ER" → "Boeing 737-800"
+  // e.g. "Cessna 172SP" → "Cessna 172"
+  const match = normalized.match(/^(.*?\d+)[A-Za-z]*$/)
+  if (match) return match[1].trim()
+  return normalized
+}
 
 export default function ExportPage() {
   const [searchParams] = useSearchParams()
@@ -147,14 +168,21 @@ export default function ExportPage() {
 
     const groups = new Map()
     for (const rec of recs) {
-      let key = rec[groupBy] || 'לא מוגדר'
-      if (groupBy === 'work_type') key = workTypeLabels[key] || key
-      if (groupBy === 'record_date') key = formatDate(key)
+      let key
+      if (groupBy === 'equipment_type_smart') {
+        key = getSmartAircraftGroup(rec.equipment_type)
+      } else {
+        key = rec[groupBy] || 'לא מוגדר'
+        if (groupBy === 'work_type') key = workTypeLabels[key] || key
+        if (groupBy === 'record_date') key = formatDate(key)
+      }
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(rec)
     }
 
-    return Array.from(groups.entries()).map(([title, records]) => ({ title, records }))
+    // Sort groups alphabetically
+    const sorted = Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b, 'he'))
+    return sorted.map(([title, records]) => ({ title, records }))
   }
 
   const renderRecordHtml = (rec, pageNum) => {
